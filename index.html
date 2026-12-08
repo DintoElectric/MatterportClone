@@ -2370,23 +2370,37 @@ async function exifTime(file) {
 }
 
 /* reading folders */
-async function walk(dirHandle, prefix, out, status) {
+async function walk(dirHandle, prefix, out, status, tally) {
   for await (const [name, h] of dirHandle.entries()) {
-    if (h.kind === 'directory') { if (!name.startsWith('.')) await walk(h, prefix + name + '/', out, status); }
-    else if (isPhoto(name)) { out.push({ handle: h, rel: prefix + name }); if (out.length % 200 === 0) status(`Found ${out.length} photos…`); }
-    else noteSkip(name);
+    if (h.kind === 'directory') {
+      tally.dirs++;
+      if (!name.startsWith('.')) { try { await walk(h, prefix + name + '/', out, status, tally); } catch (e) { tally.errors.push(`${prefix}${name}: ${e.message || e.name}`); } }
+    } else {
+      tally.files++;
+      if (isPhoto(name)) { out.push({ handle: h, rel: prefix + name }); if (out.length % 200 === 0) status(`Found ${out.length} photos…`); }
+      else noteSkip(name);
+    }
   }
 }
+function report(msg) { L.label = L.label || ''; $('#libStatus').textContent = msg; $('#libBody').innerHTML = `<div id="libEmpty"><h3>${msg.replace(/</g, '&lt;')}</h3><p>Try "Choose files" and select the photos directly, or tell Claude what this message says.</p></div>`; }
 async function openDirectory() {
   if (!window.showDirectoryPicker) { $('#libInput').click(); return; }
-  let dir; try { dir = await window.showDirectoryPicker({ id: 'dinto-camera', mode: 'read' }); } catch (_) { return; }
-  const found = []; for (const k in skipped) delete skipped[k]; setStatus('Looking through the folder…');
-  await walk(dir, '', found, setStatus);
-  await ingest(found.map((f) => ({ get: () => f.handle.getFile(), rel: f.rel })), dir.name);
+  let dir;
+  try { dir = await window.showDirectoryPicker({ id: 'dinto-camera', mode: 'read' }); }
+  catch (e) { if (e && e.name === 'AbortError') return; report(`The browser would not open that folder (${e.name}: ${e.message}). Opening the older folder picker instead.`); setTimeout(() => $('#libInput').click(), 600); return; }
+  for (const k in skipped) delete skipped[k];
+  const found = [], tally = { files: 0, dirs: 0, errors: [] }; setStatus('Looking through the folder…');
+  try { await walk(dir, '', found, setStatus, tally); } catch (e) { tally.errors.push(e.message || e.name); }
+  if (!found.length) { const sk = Object.entries(skipped).map(([e, n]) => `${n} .${e}`).join(', '); report(`No photos found in "${dir.name}". It holds ${tally.files} files in ${tally.dirs} folders${sk ? ` (${sk})` : ''}.${tally.errors.length ? ' Problems: ' + tally.errors.slice(0, 3).join('; ') : ''}`); return; }
+  try { await ingest(found.map((f) => ({ get: () => f.handle.getFile(), rel: f.rel })), dir.name); }
+  catch (e) { report(`Could not read the photos: ${e.message || e.name}`); }
 }
 async function openInput(files) {
-  for (const k in skipped) delete skipped[k]; const arr = [...files].filter((f) => { if (isPhoto(f.name)) return true; noteSkip(f.name); return false; });
-  await ingest(arr.map((f) => ({ get: async () => f, rel: f.webkitRelativePath || f.name, file: f })), (arr[0] && arr[0].webkitRelativePath || '').split('/')[0] || 'selected files');
+  for (const k in skipped) delete skipped[k];
+  const all = [...files]; const arr = all.filter((f) => { if (isPhoto(f.name)) return true; noteSkip(f.name); return false; });
+  if (!arr.length) { report(all.length ? `The browser gave ${all.length} files but none looked like photos.` : 'The browser gave no files. Some browsers return nothing for a folder on a camera or card; try "Choose files" and select the photos.'); return; }
+  try { await ingest(arr.map((f) => ({ get: async () => f, rel: f.webkitRelativePath || f.name, file: f })), (arr[0].webkitRelativePath || '').split('/')[0] || 'selected files'); }
+  catch (e) { report(`Could not read the photos: ${e.message || e.name}`); }
 }
 async function ingest(srcs, label) {
   L.token++; L.queue = []; L.items = []; L.byKey = new Map(); L.sel.clear(); L.lastIdx = -1;
