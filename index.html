@@ -2332,14 +2332,17 @@ requestAnimationFrame(frame);
     <button id="libUse" class="primary">Use in a space</button>
   </div>
   <input id="libInput" type="file" webkitdirectory multiple hidden>
-  <input id="libInputFiles" type="file" multiple accept="image/*,.insp" hidden>
+  <input id="libInputFiles" type="file" multiple hidden>
   <input id="libSetInput" type="file" accept=".json,application/json" hidden>
 </div>
 <script type="module">
 /* Photo library: browse a large camera folder in place. Nothing is uploaded or copied. */
 const $ = (s) => document.querySelector(s);
 const L = { items: [], byKey: new Map(), sel: new Set(), shown: [], lastIdx: -1, queue: [], active: 0, urls: new Map(), dbp: null, token: 0, boxIdx: -1 };
-const IMG = /\.(jpe?g|png|insp|webp|heic)$/i;
+const SKIP = /\.(mp4|mov|insv|lrv|m4v|avi|json|txt|csv|xml|db|dat|ini|log|zip|pdf|html?|js|py|ds_store|thm|bin|gyro)$/i;
+const isPhoto = (n) => !n.startsWith('.') && !SKIP.test(n);
+const skipped = {};
+const noteSkip = (n) => { const e = (/\.([^.]+)$/.exec(n) || [, 'none'])[1].toLowerCase(); skipped[e] = (skipped[e] || 0) + 1; };
 const THUMB_W = 420, MAXPAR = 2;
 const key = (it) => `${it.rel}|${it.size}|${it.mtime}`;
 
@@ -2370,18 +2373,19 @@ async function exifTime(file) {
 async function walk(dirHandle, prefix, out, status) {
   for await (const [name, h] of dirHandle.entries()) {
     if (h.kind === 'directory') { if (!name.startsWith('.')) await walk(h, prefix + name + '/', out, status); }
-    else if (IMG.test(name) && !name.startsWith('.')) { out.push({ handle: h, rel: prefix + name }); if (out.length % 200 === 0) status(`Found ${out.length} photos…`); }
+    else if (isPhoto(name)) { out.push({ handle: h, rel: prefix + name }); if (out.length % 200 === 0) status(`Found ${out.length} photos…`); }
+    else noteSkip(name);
   }
 }
 async function openDirectory() {
   if (!window.showDirectoryPicker) { $('#libInput').click(); return; }
   let dir; try { dir = await window.showDirectoryPicker({ id: 'dinto-camera', mode: 'read' }); } catch (_) { return; }
-  const found = []; setStatus('Looking through the folder…');
+  const found = []; for (const k in skipped) delete skipped[k]; setStatus('Looking through the folder…');
   await walk(dir, '', found, setStatus);
   await ingest(found.map((f) => ({ get: () => f.handle.getFile(), rel: f.rel })), dir.name);
 }
 async function openInput(files) {
-  const arr = [...files].filter((f) => IMG.test(f.name));
+  for (const k in skipped) delete skipped[k]; const arr = [...files].filter((f) => { if (isPhoto(f.name)) return true; noteSkip(f.name); return false; });
   await ingest(arr.map((f) => ({ get: async () => f, rel: f.webkitRelativePath || f.name, file: f })), (arr[0] && arr[0].webkitRelativePath || '').split('/')[0] || 'selected files');
 }
 async function ingest(srcs, label) {
@@ -2470,6 +2474,7 @@ function render() {
   const sess = sessionsOf(L.shown);
   const st = $('#libStatus'); st.innerHTML = '';
   const span = document.createElement('span'); span.textContent = `${L.label}: ${L.items.length} photos, showing ${L.shown.length} in ${sess.length} session${sess.length === 1 ? '' : 's'}`;
+  const sk = Object.entries(skipped).map(([e, n]) => `${n} .${e}`).join(', '); if (sk) span.textContent += `. Not listed: ${sk}`;
   const pr = document.createElement('progress'); pr.max = L.items.length; pr.value = 0; st.append(span, pr, Object.assign(document.createElement('span'), { textContent: 'previews' }));
   let idx = 0;
   sess.forEach((s, si) => {
