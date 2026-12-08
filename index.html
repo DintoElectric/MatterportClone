@@ -315,7 +315,8 @@
 <aside id="panoPanel" class="panel" hidden>
   <h2>Panoramas</h2>
   <p class="sub" id="panoHelp">Add 360° photos, then place each one on the floor where it was taken. Tap a blue pin in the model, or a ring inside a photo, to move between them.</p>
-  <div class="row" style="margin-top:12px"><button id="addPanos" class="primary">Add photos</button></div>
+  <div class="row" style="margin-top:12px"><button id="alAll" class="ghost" title="Line up every placed photo with the scan">Auto-align all</button>
+    <button id="addPanos" class="primary">Add photos</button></div>
   <ul id="panoItems" class="plist"></ul>
   <div class="row"><button id="expPlace" class="ghost">Export placements</button><button id="impPlace" class="ghost">Import placements</button></div>
   <p class="sub" id="panoNote">Use JPEG files exported from Insta360 Studio. Raw INSP files are usually unstitched and can show up as two circles. Placements are remembered in this browser for this scan.</p>
@@ -981,6 +982,7 @@ function updateToolbar() {
   $('#bAlign').hidden = S.mode !== 'pano';
   $('#bAlign').setAttribute('aria-pressed', !$('#alignPanel').hidden);
   $('#bSection').setAttribute('aria-pressed', !$('#section').hidden);
+  $('#alAll').hidden = !S.meshes.length;
   $('#bLayer').hidden = !(S.mode === 'walk' && S.meshes.length && S.panos.some((q) => q.placed));
   $('#bLayer').setAttribute('aria-pressed', PL.on);
 }
@@ -2462,7 +2464,7 @@ async function autoAlign(p, say) {
     return { x: p.placed.x + cx, z: p.placed.z + cz, lens: THREE.MathUtils.clamp(p.lens + cy, 0.8, 2.4), heading, score: fine.score, coarse, moved: Math.hypot(cx, cz) };
   } finally {
     renderer.setClearColor(bgc, bga); panoGroup.visible = keepPano; if (CLOUD.group) CLOUD.group.visible = cv;
-    S.overlay = op; setMatOpacity(Math.max(op / 100, 0.01)); PL.hold = false; AA.busy = false;
+    S.overlay = op; setMatOpacity(S.mode === 'pano' ? Math.max(op / 100, 0.01) : 1); PL.hold = false; AA.busy = false;
   }
 }
 $('#alAuto').onclick = async () => {
@@ -2477,6 +2479,21 @@ $('#alAuto').onclick = async () => {
     p._undo = prev; $('#alUndo').hidden = false;
     applyPanoTransform(); syncAlign(); savePlacements();
     setHint(`Aligned. Match ${r.score.toFixed(2)}${r.score < 0.2 ? ', low confidence, check the overlay' : ''}. Moved ${(r.moved * 39.37).toFixed(0)} in.`); setTimeout(() => setHint(''), 7000);
+  } finally { b.disabled = false; }
+};
+$('#alAll').onclick = async () => {
+  if (!S.meshes.length) return; const b = $('#alAll'); b.disabled = true;
+  const list = S.panos.filter((q) => q.placed); let ok = 0, weak = [];
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]; setHint(`Aligning photo ${i + 1} of ${list.length}`);
+      try { await getPanoTexture(p); } catch (_) { weak.push(p.name); continue; }
+      const prev = { x: p.placed.x, z: p.placed.z, lens: p.lens, heading: p.heading };
+      const r = await autoAlign(p, () => {});
+      if (r && r.score >= 0.08) { p.placed.x = r.x; p.placed.z = r.z; p.lens = r.lens; p.heading = r.heading; p._undo = prev; ok++; if (r.score < 0.2) weak.push(p.name); } else weak.push(p.name);
+    }
+    savePlacements(); renderPanoList();
+    setHint(`Aligned ${ok} of ${list.length} photos.${weak.length ? ' Check these: ' + weak.slice(0, 6).join(', ') + '.' : ''}`); setTimeout(() => setHint(''), 12000);
   } finally { b.disabled = false; }
 };
 $('#alUndo').onclick = () => { const p = S.pano; if (!p || !p._undo) return; Object.assign(p.placed, { x: p._undo.x, z: p._undo.z }); p.lens = p._undo.lens; p.heading = p._undo.heading; p._undo = null; $('#alUndo').hidden = true; applyPanoTransform(); syncAlign(); savePlacements(); };
