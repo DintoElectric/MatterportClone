@@ -128,6 +128,8 @@
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .15s; }
 
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  #sweepMarks { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+  .swm { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: rgba(13,92,145,.88); color: #fff; font: 600 12px var(--font); display: none; place-items: center; border: 2px solid #fff; }
   /* ---------- photo library ---------- */
   #lib { position: fixed; inset: 0; z-index: 60; background: var(--paper); display: flex; flex-direction: column; }
   #lib header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; }
@@ -316,6 +318,8 @@
   <h2>Panoramas</h2>
   <p class="sub" id="panoHelp">Add 360° photos, then place each one on the floor where it was taken. Tap a blue pin in the model, or a ring inside a photo, to move between them.</p>
   <div class="row" style="margin-top:12px"><button id="alAll" class="ghost" title="Line up every placed photo with the scan">Auto-align all</button>
+    <button id="matchSweeps" class="ghost" title="Check which scan position each photo was taken from" hidden>Match to scan positions</button>
+    <button id="toggleSweeps" class="ghost" aria-pressed="true" hidden>Scan numbers</button>
     <button id="addPanos" class="primary">Add photos</button></div>
   <ul id="panoItems" class="plist"></ul>
   <div class="row"><button id="expPlace" class="ghost">Export placements</button><button id="impPlace" class="ghost">Import placements</button></div>
@@ -862,7 +866,7 @@ async function openSpace() {
 
     scene.add(root);
     S.root = root; S.meshes = meshes;
-    loadSavedPlacements();
+    loadSavedPlacements(); loadSweeps(); buildSweepMarks();
     S.box.setFromObject(root);
     const size = S.box.getSize(new THREE.Vector3());
     S.diag = size.length();
@@ -982,7 +986,7 @@ function updateToolbar() {
   $('#bAlign').hidden = S.mode !== 'pano';
   $('#bAlign').setAttribute('aria-pressed', !$('#alignPanel').hidden);
   $('#bSection').setAttribute('aria-pressed', !$('#section').hidden);
-  $('#alAll').hidden = !S.meshes.length;
+  $('#alAll').hidden = !S.meshes.length; $('#matchSweeps').hidden = $('#toggleSweeps').hidden = !(S.sweeps && S.meshes.length);
   $('#bLayer').hidden = !(S.mode === 'walk' && S.meshes.length && S.panos.some((q) => q.placed));
   $('#bLayer').setAttribute('aria-pressed', PL.on);
 }
@@ -1097,7 +1101,7 @@ function updateOverlays() {
   }
   for (const m of measures) { m.ma.visible = m.mb.visible = m.line.visible = true; }
   if (pending) pending.m.visible = true;
-  updateHotspots();
+  updateHotspots(); updateSweepMarks();
   const all = pending ? [pending.m] : [];
   measures.forEach((m) => all.push(m.ma, m.mb));
   for (const m of all) m.scale.setScalar(Math.max(0.01, camera.position.distanceTo(m.position) * 0.008));
@@ -1575,6 +1579,7 @@ panoInput.onchange = () => { addPanoFiles(panoInput.files); panoInput.value = ''
 async function importPlacementsFile(file) {
   try {
     const d = JSON.parse(await file.text());
+    if (Array.isArray(d.sweeps)) { setSweeps(d.sweeps); showNotice(`Loaded ${S.sweeps.length} scan positions. Use Match to scan positions in the photo list to see which photos were taken at them.`); return; }
     let n = 0;
     for (const e of d.panos || []) {
       if (e && typeof e.name === 'string' && [e.x, e.y, e.z].every(Number.isFinite)) {
@@ -1640,11 +1645,16 @@ function renderPanoList() {
   for (const p of S.panos) {
     const li = document.createElement('li');
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name; nm.title = p.name;
-    const st = document.createElement('small'); st.textContent = p.placed ? 'Placed' : 'Not placed yet';
+    const st = document.createElement('small'); st.textContent = p.match || (p.placed ? 'Placed' : 'Not placed yet');
     const acts = document.createElement('div'); acts.className = 'acts';
     if (p.placed) { const v = document.createElement('button'); v.textContent = 'View'; v.onclick = () => enterPano(p); acts.append(v); }
     const pl = document.createElement('button'); pl.className = 'ghost'; pl.textContent = p.placed ? 'Re-place' : 'Place'; pl.onclick = () => startPlacingPano(p);
     acts.append(pl);
+    if (S.sweeps && S.meshes.length) {
+      const sel = document.createElement('select'); sel.setAttribute('aria-label', `Scan position for ${p.name}`); sel.innerHTML = '<option value="">At scan position…</option>' + S.sweeps.map((q) => `<option value="${q.n}">Position ${q.n}</option>`).join('');
+      sel.onchange = async () => { const q = S.sweeps.find((z) => String(z.n) === sel.value); if (!q) return; p.placed = { x: q.x, y: q.y, z: q.z }; p.lens = 1.5; makePin(p); savePlacements(); renderPanoList(); try { await getPanoTexture(p); const r = await autoAlign(p, (t) => setHint(t)); if (r && r.score >= 0.08) { Object.assign(p.placed, { x: r.x, z: r.z }); p.lens = r.lens; p.heading = r.heading; p.match = `Placed at position ${q.n}, match ${r.score.toFixed(2)}`; savePlacements(); renderPanoList(); setHint(p.match); setTimeout(() => setHint(''), 6000); } } catch (e) { console.warn(e); } };
+      acts.append(sel);
+    }
     li.append(nm, st, acts); ul.append(li);
   }
 }
@@ -2497,6 +2507,88 @@ $('#alAll').onclick = async () => {
   } finally { b.disabled = false; }
 };
 $('#alUndo').onclick = () => { const p = S.pano; if (!p || !p._undo) return; Object.assign(p.placed, { x: p._undo.x, z: p._undo.z }); p.lens = p._undo.lens; p.heading = p._undo.heading; p._undo = null; $('#alUndo').hidden = true; applyPanoTransform(); syncAlign(); savePlacements(); };
+
+/* ---------- scan positions: where Matterport took each numbered scan, read from the color plan ---------- */
+S.sweeps = null; S.showSweeps = true;
+function loadSweeps() { try { const r = localStorage.getItem(storeKey() + ':sweeps'); S.sweeps = r ? JSON.parse(r) : null; } catch (_) { S.sweeps = null; } }
+function setSweeps(list) {
+  S.sweeps = list.filter((s) => Number.isFinite(s.n) && [s.x, s.y, s.z].every(Number.isFinite)).map((s) => ({ n: s.n, floor: s.floor, ...fromMP(s) }));
+  try { localStorage.setItem(storeKey() + ':sweeps', JSON.stringify(list)); } catch (_) {}
+  buildSweepMarks(); renderPanoList(); updateToolbar();
+}
+const sweepBox = Object.assign(document.createElement('div'), { id: 'sweepMarks' }); document.body.append(sweepBox);
+const sweepEls = new Map();
+function buildSweepMarks() {
+  sweepBox.innerHTML = ''; sweepEls.clear();
+  if (!S.sweeps) return;
+  for (const s of S.sweeps) { const e = document.createElement('span'); e.className = 'swm'; e.textContent = s.n; e.title = `Scan position ${s.n}`; sweepBox.append(e); sweepEls.set(s, e); }
+}
+const _sw = new THREE.Vector3();
+function updateSweepMarks() {
+  if (!S.sweeps) return;
+  const on = S.showSweeps && (S.mode === 'dollhouse' || S.mode === 'top' || S.mode === 'walk') && $('#start').hidden;
+  for (const [s, el] of sweepEls) {
+    if (!on) { el.style.display = 'none'; continue; }
+    _sw.set(s.x, s.y + 0.15, s.z);
+    if (S.mode === 'walk' && _sw.distanceTo(camera.position) > 12) { el.style.display = 'none'; continue; }
+    _sw.project(camera);
+    const vis = _sw.z < 1 && Math.abs(_sw.x) < 1.05 && Math.abs(_sw.y) < 1.05;
+    el.style.display = vis ? 'grid' : 'none'; el.style.left = ((_sw.x + 1) / 2) * innerWidth + 'px'; el.style.top = ((1 - _sw.y) / 2) * innerHeight + 'px';
+  }
+}
+// Score every photo against every scan position: how well do the photo's edges match what the scan looks like from there?
+async function matchToSweeps() {
+  if (!S.sweeps || !S.meshes.length) { showNotice('Load the scan positions file first (Add photos and files, then choose scan-positions.json).'); return; }
+  if (AA.busy) return;
+  const photos = S.panos.slice(); if (!photos.length) { showNotice('Add photos first.'); return; }
+  AA.busy = true; PL.hold = true;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const op = S.overlay; setMatOpacity(1); const keepPano = panoGroup.visible; panoGroup.visible = false;
+  const cv = CLOUD.group && CLOUD.group.visible; if (CLOUD.group) CLOUD.group.visible = false;
+  const bgc = renderer.getClearColor(new THREE.Color()), bga = renderer.getClearAlpha();
+  const Wc = 256, out = [];
+  try {
+    const refs = [];
+    for (let i = 0; i < S.sweeps.length; i++) {
+      setHint(`Looking at scan position ${i + 1} of ${S.sweeps.length}`); await tick();
+      const s = S.sweeps[i], row = [];
+      for (const dx of [-0.4, 0, 0.4]) for (const dz of [-0.4, 0, 0.4]) row.push({ dx, dz, R: aaEdges(aaRender(new THREE.Vector3(s.x + dx, s.y + 1.5, s.z + dz), Wc), Wc, Wc >> 1) });
+      refs.push(row);
+    }
+    for (let k = 0; k < photos.length; k++) {
+      const p = photos[k]; setHint(`Comparing photo ${k + 1} of ${photos.length}`); await tick();
+      try { await getPanoTexture(p); } catch (_) { out.push({ p, score: 0, verdict: 'unreadable' }); continue; }
+      const T = aaEdges(aaPhotoGray(p, Wc), Wc, Wc >> 1), scores = [];
+      let best = { score: -9 };
+      for (let i = 0; i < refs.length; i++) {
+        let bi = { score: -9 };
+        for (const c of refs[i]) { const sc = aaCorr(T, c.R, 0, Wc - 1); const b = aaBest(sc); if (sc[b] > bi.score) bi = { score: sc[b], shift: b, dx: c.dx, dz: c.dz }; }
+        scores.push(bi.score); if (bi.score > best.score) best = { ...bi, i };
+      }
+      const sorted = [...scores].sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+      const verdict = best.score >= 0.3 ? 'match' : best.score >= 0.22 ? 'maybe' : 'none';
+      out.push({ p, i: best.i, n: S.sweeps[best.i].n, score: best.score, med, verdict, shift: best.shift, dx: best.dx, dz: best.dz });
+    }
+  } finally {
+    renderer.setClearColor(bgc, bga); panoGroup.visible = keepPano; if (CLOUD.group) CLOUD.group.visible = cv;
+    S.overlay = op; setMatOpacity(S.mode === 'pano' ? Math.max(op / 100, 0.01) : 1); PL.hold = false; AA.busy = false;
+  }
+  let placed = 0;
+  for (const r of out) {
+    r.p.match = r.verdict === 'unreadable' ? 'Could not read this photo' : `${r.verdict === 'match' ? 'Matches' : r.verdict === 'maybe' ? 'Maybe' : 'No match'}: best was position ${r.n}, score ${r.score.toFixed(2)}`;
+    if (r.verdict === 'match') {
+      const s = S.sweeps[r.i]; r.p.placed = { x: s.x + r.dx, y: s.y, z: s.z + r.dz }; r.p.lens = 1.5;
+      let h = THREE.MathUtils.radToDeg(2 * Math.PI * r.shift / Wc + Math.PI / 2); r.p.heading = ((h + 540) % 360) - 180;
+      makePin(r.p); placed++;
+    }
+  }
+  savePlacements(); renderPanoList();
+  const m = out.filter((r) => r.verdict === 'match').length, q = out.filter((r) => r.verdict === 'maybe').length;
+  setHint(m || q ? `${m} of ${out.length} photos match a scan position${q ? `, ${q} maybe` : ''}. Matched photos were placed. Use Auto-align all to fine-tune them.` : `None of the ${out.length} photos match any scan position. They are probably not from this scan.`);
+  setTimeout(() => setHint(''), 15000);
+}
+$('#matchSweeps').onclick = matchToSweeps;
+$('#toggleSweeps').onclick = () => { S.showSweeps = !S.showSweeps; $('#toggleSweeps').setAttribute('aria-pressed', S.showSweeps); };
 
 /* ---------- save image, new ---------- */
 $('#bSave').onclick = () => {
