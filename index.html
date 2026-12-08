@@ -128,6 +128,38 @@
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .15s; }
 
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* ---------- photo library ---------- */
+  #lib { position: fixed; inset: 0; z-index: 60; background: var(--paper); display: flex; flex-direction: column; }
+  #lib header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fff; }
+  #lib header h2 { margin: 0 8px 0 0; font-size: 20px; }
+  #lib .grow { flex: 1; }
+  #lib select, #lib input[type=search], #lib input[type=datetime-local] { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #libStatus { padding: 6px 14px; color: var(--muted); font-size: 14px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  #libStatus progress { width: 160px; height: 10px; }
+  #libBody { flex: 1; overflow: auto; padding: 0 14px 90px; }
+  #libEmpty { max-width: 560px; margin: 8vh auto; text-align: center; color: var(--muted); }
+  #libEmpty h3 { color: var(--ink); font-size: 22px; margin: 0 0 8px; }
+  .lsess { position: sticky; top: 0; z-index: 2; background: var(--paper); display: flex; align-items: center; gap: 10px; padding: 10px 0 6px; border-bottom: 1px solid var(--line); margin-top: 6px; }
+  .lsess strong { font-size: 17px; }
+  .lsess small { color: var(--muted); }
+  .lsess button { min-height: 36px; padding: 0 12px; }
+  .lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; padding: 8px 0 4px; }
+  .lcell { position: relative; aspect-ratio: 2 / 1; background: #dfe4e8; border-radius: 6px; overflow: hidden; cursor: pointer; border: 3px solid transparent; }
+  .lcell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .lcell.sel { border-color: var(--accent); }
+  .lcell .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.7)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lcell .tick { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.85); border: 2px solid var(--muted); display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; }
+  .lcell.sel .tick { background: var(--accent); border-color: #fff; }
+  .lcell.bad::after { content: "Can't preview"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+  #libBar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; background: #fff; border-top: 1px solid var(--line); }
+  #libBox { position: fixed; inset: 0; z-index: 70; background: rgba(10,16,22,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #libBox img { max-width: 96vw; max-height: 80vh; }
+  #libBox .cap { color: #fff; margin: 10px; font-size: 15px; }
+  #libBox .row { display: flex; gap: 8px; }
+  #libBox button { background: #fff; }
+  #libPack { position: fixed; inset: 0; z-index: 70; background: rgba(10,16,22,.6); display: grid; place-items: center; }
+  #libPack .card2 { background: var(--paper); border-radius: 14px; padding: 22px; width: min(480px, calc(100vw - 24px)); }
+  #libPack label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
 </style>
 <script type="importmap">
 {
@@ -167,7 +199,7 @@
     </div>
     <small>If your browser has no folder picker (iPad, for example), use Choose files and select everything in the folder.</small>
   </div>
-  <div id="photoStartRow"><button id="photoStart" class="ghost">Or start a space from 360° photos, no scan needed</button></div>
+  <div id="photoStartRow"><button id="photoStart" class="ghost">Or start a space from 360° photos, no scan needed</button> <button id="libStart" class="ghost">Photo library: browse a camera folder</button></div>
   <div class="opt" id="tourRow" style="margin-top:12px">
     <input id="tourUrl" type="text" inputmode="url" autocomplete="off" aria-label="Tour address" placeholder="Open a tour, for example tours/prospect/tour.json" style="flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#fff">
     <button id="tourGo">Open tour</button>
@@ -334,6 +366,7 @@
   <button id="bSection" aria-pressed="false">Section</button>
   <button id="bPlans" hidden>Plans</button>
   <button id="bPanos" aria-pressed="false">Photo list</button>
+  <button id="bLib" class="ghost">Library</button>
   <button id="bAlign" aria-pressed="false" hidden>Align</button>
   <button id="bLayout" aria-pressed="false" hidden>Layout</button>
   <span class="gap"></span>
@@ -2057,8 +2090,8 @@ function beginPhotoSpace(name, label) {
   $('#bLayout').hidden = false;
   camera.far = 300; camera.updateProjectionMatrix();
 }
-function openPhotoSpace() {
-  const name = (prompt('Name this space', S.spaceName || 'Untitled space') || '').trim();
+function openPhotoSpace(def) {
+  const name = (prompt('Name this space', (typeof def === 'string' && def) || S.spaceName || 'Untitled space') || '').trim();
   if (!name) return;
   beginPhotoSpace(name, 'photo space');
   loadSavedPlacements();
@@ -2070,7 +2103,8 @@ function openPhotoSpace() {
   setHint('Tap Add photos to load your 360° photos. Then tap the plan to place each one.');
   setTimeout(() => { if (S.mode === 'layout' && !LY.placing) setHint(''); }, 7000);
 }
-$('#photoStart').onclick = openPhotoSpace;
+$('#photoStart').onclick = () => openPhotoSpace();
+window.dintoApp = { addPanoFiles, openPhotoSpace, hasSpace: () => !$('#toolbar').hidden };
 
 /* ---------- tours: a hosted folder made by photos_to_3d.py ---------- */
 async function openTour(address) {
@@ -2270,6 +2304,319 @@ function frame(now) {
 }
 { const tp = new URLSearchParams(location.search).get('tour'); if (tp) openTour(tp); }
 requestAnimationFrame(frame);
+</script>
+<div id="lib" hidden>
+  <header>
+    <h2>Photo library</h2>
+    <button id="libOpen" class="primary">Open camera folder</button>
+    <button id="libOpenFiles" class="ghost">Choose files</button>
+    <input id="libSearch" type="search" placeholder="Filter by file name" aria-label="Filter by file name">
+    <label>Sessions split after <select id="libGap" aria-label="Gap between sessions">
+      <option value="120">2 min</option><option value="300">5 min</option><option value="600" selected>10 min</option><option value="1800">30 min</option><option value="3600">1 hour</option></select></label>
+    <label>From <input id="libFrom" type="datetime-local"></label>
+    <label>To <input id="libTo" type="datetime-local"></label>
+    <label><input id="libOnlySel" type="checkbox"> Selected only</label>
+    <span class="grow"></span>
+    <button id="libClose" class="ghost">Close</button>
+  </header>
+  <div id="libStatus" aria-live="polite">Nothing open yet.</div>
+  <div id="libBody"></div>
+  <div id="libBar">
+    <strong id="libCount">0 selected</strong>
+    <button id="libSelAll" class="ghost">Select shown</button>
+    <button id="libClear" class="ghost">Clear</button>
+    <span class="grow" style="flex:1"></span>
+    <button id="libSaveSet" class="ghost">Save selection list</button>
+    <button id="libLoadSet" class="ghost">Load selection list</button>
+    <button id="libPackBtn">Make review pack</button>
+    <button id="libUse" class="primary">Use in a space</button>
+  </div>
+  <input id="libInput" type="file" webkitdirectory multiple hidden>
+  <input id="libInputFiles" type="file" multiple accept="image/*,.insp" hidden>
+  <input id="libSetInput" type="file" accept=".json,application/json" hidden>
+</div>
+<script type="module">
+/* Photo library: browse a large camera folder in place. Nothing is uploaded or copied. */
+const $ = (s) => document.querySelector(s);
+const L = { items: [], byKey: new Map(), sel: new Set(), shown: [], lastIdx: -1, queue: [], active: 0, urls: new Map(), dbp: null, token: 0, boxIdx: -1 };
+const IMG = /\.(jpe?g|png|insp|webp|heic)$/i;
+const THUMB_W = 420, MAXPAR = 2;
+const key = (it) => `${it.rel}|${it.size}|${it.mtime}`;
+
+/* thumbnail cache in IndexedDB so reopening a folder is instant */
+function db() {
+  if (!L.dbp) L.dbp = new Promise((res) => {
+    try { const r = indexedDB.open('dinto-photo-library', 1); r.onupgradeneeded = () => r.result.createObjectStore('thumbs'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (_) { res(null); }
+  });
+  return L.dbp;
+}
+async function cacheGet(k) { const d = await db(); if (!d) return null; return new Promise((res) => { try { const r = d.transaction('thumbs').objectStore('thumbs').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (_) { res(null); } }); }
+async function cachePut(k, v) { const d = await db(); if (!d) return; try { d.transaction('thumbs', 'readwrite').objectStore('thumbs').put(v, k); } catch (_) {} }
+
+/* capture time: EXIF DateTimeOriginal, else IMG_YYYYMMDD_HHMMSS in the name, else file date */
+function nameTime(n) { const m = /(20\d\d)(\d\d)(\d\d)[_-]?(\d\d)(\d\d)(\d\d)/.exec(n); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : null; }
+async function exifTime(file) {
+  try {
+    const buf = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
+    let s = ''; const lim = Math.min(buf.length, 131072);
+    for (let i = 0; i < lim; i++) s += String.fromCharCode(buf[i]);
+    const re = /(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/g; let m, best = null;
+    while ((m = re.exec(s))) { if (+m[1] >= 2000 && +m[1] < 2100) { best = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(); break; } }
+    return best;
+  } catch (_) { return null; }
+}
+
+/* reading folders */
+async function walk(dirHandle, prefix, out, status) {
+  for await (const [name, h] of dirHandle.entries()) {
+    if (h.kind === 'directory') { if (!name.startsWith('.')) await walk(h, prefix + name + '/', out, status); }
+    else if (IMG.test(name) && !name.startsWith('.')) { out.push({ handle: h, rel: prefix + name }); if (out.length % 200 === 0) status(`Found ${out.length} photos…`); }
+  }
+}
+async function openDirectory() {
+  if (!window.showDirectoryPicker) { $('#libInput').click(); return; }
+  let dir; try { dir = await window.showDirectoryPicker({ id: 'dinto-camera', mode: 'read' }); } catch (_) { return; }
+  const found = []; setStatus('Looking through the folder…');
+  await walk(dir, '', found, setStatus);
+  await ingest(found.map((f) => ({ get: () => f.handle.getFile(), rel: f.rel })), dir.name);
+}
+async function openInput(files) {
+  const arr = [...files].filter((f) => IMG.test(f.name));
+  await ingest(arr.map((f) => ({ get: async () => f, rel: f.webkitRelativePath || f.name, file: f })), (arr[0] && arr[0].webkitRelativePath || '').split('/')[0] || 'selected files');
+}
+async function ingest(srcs, label) {
+  L.token++; L.queue = []; L.items = []; L.byKey = new Map(); L.sel.clear(); L.lastIdx = -1;
+  for (const u of L.urls.values()) URL.revokeObjectURL(u); L.urls.clear();
+  L.label = label;
+  let n = 0;
+  for (const s of srcs) {
+    let f; try { f = await s.get(); } catch (_) { continue; }
+    const it = { src: s, file: f, rel: s.rel, name: f.name, size: f.size, mtime: f.lastModified, t: null, tSrc: 'file' };
+    const nt = nameTime(f.name);
+    if (nt) { it.t = nt; it.tSrc = 'name'; } else { const et = /\.jpe?g$|\.insp$/i.test(f.name) ? await exifTime(f) : null; if (et) { it.t = et; it.tSrc = 'exif'; } else it.t = f.lastModified; }
+    it.key = key(it); it.url = null; it.bad = false;
+    L.items.push(it); L.byKey.set(it.key, it);
+    if (++n % 100 === 0) setStatus(`Reading ${n} of ${srcs.length}…`);
+  }
+  L.items.sort((a, b) => a.t - b.t || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  L.items.forEach((it, i) => { it.n = i + 1; });
+  restoreSelection();
+  render();
+}
+
+/* thumbnails: decode at reduced size, two at a time, only for what is on screen */
+function pump() {
+  while (L.active < MAXPAR && L.queue.length) {
+    const it = L.queue.shift(); if (it.url || it.bad || it.loading) continue;
+    it.loading = true; L.active++;
+    const tok = L.token;
+    makeThumb(it).then((blob) => {
+      if (tok !== L.token) return;
+      if (blob) { it.blob = blob; it.url = URL.createObjectURL(blob); L.urls.set(it.key, it.url); } else it.bad = true;
+      const el = it.el; if (el) paintCell(it);
+    }).finally(() => { it.loading = false; L.active--; updateProgress(); pump(); });
+  }
+}
+async function makeThumb(it) {
+  const hit = await cacheGet(it.key); if (hit) return hit;
+  try {
+    const bmp = await createImageBitmap(it.file, { resizeWidth: THUMB_W, resizeQuality: 'medium' });
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.72));
+    if (blob) cachePut(it.key, blob);
+    return blob;
+  } catch (_) {
+    try { // fallback for browsers without resize options
+      const bmp = await createImageBitmap(it.file); const sc = THUMB_W / bmp.width;
+      const c = document.createElement('canvas'); c.width = THUMB_W; c.height = Math.round(bmp.height * sc);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+      return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.72));
+    } catch (_2) { return null; }
+  }
+}
+const io = new IntersectionObserver((ents) => {
+  for (const e of ents) { const it = e.target._it; if (!it) continue;
+    if (e.isIntersecting) { if (!it.url && !it.bad && !it.loading && !L.queue.includes(it)) L.queue.push(it); }
+    else { const i = L.queue.indexOf(it); if (i >= 0) L.queue.splice(i, 1); } }
+  L.queue.sort((a, b) => a.n - b.n); pump();
+}, { root: null, rootMargin: '600px' });
+function updateProgress() {
+  const done = L.items.filter((i) => i.url || i.bad).length;
+  const st = $('#libStatus'); const p = st.querySelector('progress');
+  if (p) { p.max = L.items.length; p.value = done; }
+}
+
+/* sessions */
+function sessionsOf(list) {
+  const gap = +$('#libGap').value * 1000; const out = []; let cur = null;
+  for (const it of list) { if (!cur || it.t - cur.end > gap) { cur = { items: [], start: it.t, end: it.t }; out.push(cur); } cur.items.push(it); cur.end = it.t; }
+  return out;
+}
+const fmtD = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+const fmtT = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+function setStatus(t) { $('#libStatus').textContent = t; }
+function applyFilters() {
+  const q = $('#libSearch').value.trim().toLowerCase();
+  const from = $('#libFrom').value ? new Date($('#libFrom').value).getTime() : -Infinity;
+  const to = $('#libTo').value ? new Date($('#libTo').value).getTime() : Infinity;
+  const only = $('#libOnlySel').checked;
+  return L.items.filter((it) => (!q || it.rel.toLowerCase().includes(q)) && it.t >= from && it.t <= to && (!only || L.sel.has(it.key)));
+}
+function render() {
+  const body = $('#libBody'); io.disconnect(); body.innerHTML = '';
+  if (!L.items.length) { body.innerHTML = '<div id="libEmpty"><h3>Open the folder your camera photos are in</h3><p>Choose a folder on this computer, a card reader, or a copy of the camera storage. Photos stay where they are. Nothing is uploaded and there is no size limit. Small previews are made as you scroll.</p></div>'; setStatus('Nothing open yet.'); updateCount(); return; }
+  L.shown = applyFilters(); L.lastIdx = -1;
+  const sess = sessionsOf(L.shown);
+  const st = $('#libStatus'); st.innerHTML = '';
+  const span = document.createElement('span'); span.textContent = `${L.label}: ${L.items.length} photos, showing ${L.shown.length} in ${sess.length} session${sess.length === 1 ? '' : 's'}`;
+  const pr = document.createElement('progress'); pr.max = L.items.length; pr.value = 0; st.append(span, pr, Object.assign(document.createElement('span'), { textContent: 'previews' }));
+  let idx = 0;
+  sess.forEach((s, si) => {
+    const h = document.createElement('div'); h.className = 'lsess';
+    const dur = Math.max(1, Math.round((s.end - s.start) / 60000));
+    h.innerHTML = `<strong>Session ${si + 1}</strong><small>${fmtD(s.start)}, ${fmtT(s.start)} to ${fmtT(s.end)} (${dur} min), ${s.items.length} photos</small><span style="flex:1"></span>`;
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Select session';
+    b.onclick = () => { const all = s.items.every((i) => L.sel.has(i.key)); for (const i of s.items) { all ? L.sel.delete(i.key) : L.sel.add(i.key); } refreshCells(); saveSelection(); };
+    h.append(b); body.append(h);
+    const g = document.createElement('div'); g.className = 'lgrid';
+    for (const it of s.items) {
+      const c = document.createElement('div'); c.className = 'lcell'; c.tabIndex = 0; c._it = it; it.el = c; it.idx = idx++;
+      c.innerHTML = '<span class="tick"></span><img alt="" hidden><span class="nm"></span>'; c.querySelector('.nm').textContent = it.name;
+      c.onclick = (e) => cellClick(it, e); c.ondblclick = () => openBox(it.idx);
+      c.onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.key === ' ' ? cellClick(it, e) : openBox(it.idx); } };
+      g.append(c); paintCell(it); io.observe(c);
+    }
+    body.append(g);
+  });
+  refreshCells(); updateProgress();
+}
+function paintCell(it) {
+  const c = it.el; if (!c) return; const img = c.querySelector('img');
+  if (it.url && img.getAttribute('src') !== it.url) { img.src = it.url; img.hidden = false; }
+  c.classList.toggle('bad', !!it.bad);
+}
+function refreshCells() {
+  for (const it of L.shown) { if (!it.el) continue; const s = L.sel.has(it.key); it.el.classList.toggle('sel', s); it.el.querySelector('.tick').textContent = s ? '✓' : ''; }
+  updateCount();
+}
+function updateCount() { $('#libCount').textContent = `${L.sel.size} selected`; for (const id of ['#libPackBtn', '#libUse', '#libClear', '#libSaveSet']) $(id).disabled = !L.sel.size; $('#libSelAll').disabled = !L.shown.length; }
+function cellClick(it, e) {
+  if (e.shiftKey && L.lastIdx >= 0) { const [a, b] = [Math.min(L.lastIdx, it.idx), Math.max(L.lastIdx, it.idx)]; for (let i = a; i <= b; i++) L.sel.add(L.shown[i].key); }
+  else { L.sel.has(it.key) ? L.sel.delete(it.key) : L.sel.add(it.key); }
+  L.lastIdx = it.idx; refreshCells(); saveSelection();
+}
+
+/* remember the selection per folder */
+const selKey = () => 'dinto-lib-sel:' + L.label;
+function saveSelection() { try { localStorage.setItem(selKey(), JSON.stringify([...L.sel].map((k) => k.split('|')[0]))); } catch (_) {} }
+function restoreSelection() { try { const names = new Set(JSON.parse(localStorage.getItem(selKey()) || '[]')); for (const it of L.items) if (names.has(it.rel)) L.sel.add(it.key); } catch (_) {} }
+
+/* big preview */
+async function openBox(i) {
+  const it = L.shown[i]; if (!it) return; L.boxIdx = i;
+  let box = $('#libBox'); if (!box) { box = document.createElement('div'); box.id = 'libBox'; box.innerHTML = '<img alt=""><div class="cap"></div><div class="row"><button data-a="prev">Previous</button><button data-a="sel"></button><button data-a="next">Next</button><button data-a="x">Close</button></div>'; $('#lib').append(box);
+    box.onclick = (e) => { const a = e.target.dataset && e.target.dataset.a; if (!a) { if (e.target === box) closeBox(); return; } if (a === 'x') closeBox(); if (a === 'prev') openBox(L.boxIdx - 1); if (a === 'next') openBox(L.boxIdx + 1); if (a === 'sel') { const c = L.shown[L.boxIdx]; L.sel.has(c.key) ? L.sel.delete(c.key) : L.sel.add(c.key); refreshCells(); saveSelection(); openBox(L.boxIdx); } }; }
+  box.querySelector('.cap').textContent = `${it.name}   ${fmtD(it.t)} ${fmtT(it.t)}   ${(it.size / 1048576).toFixed(1)} MB   (${i + 1} of ${L.shown.length})`;
+  box.querySelector('[data-a=sel]').textContent = L.sel.has(it.key) ? 'Remove from selection' : 'Add to selection';
+  const img = box.querySelector('img'); img.src = it.url || '';
+  const tok = ++L.boxTok || (L.boxTok = 1);
+  try { const bmp = await createImageBitmap(it.file, { resizeWidth: 2048, resizeQuality: 'medium' }); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close(); const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85)); if (L.boxTok === tok && L.boxIdx === i && blob) { if (img._u) URL.revokeObjectURL(img._u); img._u = URL.createObjectURL(blob); img.src = img._u; } } catch (_) {}
+}
+function closeBox() { const b = $('#libBox'); if (b) b.remove(); L.boxIdx = -1; }
+addEventListener('keydown', (e) => { if ($('#lib').hidden || !$('#libBox')) return; if (e.key === 'Escape') closeBox(); if (e.key === 'ArrowRight') openBox(Math.min(L.shown.length - 1, L.boxIdx + 1)); if (e.key === 'ArrowLeft') openBox(Math.max(0, L.boxIdx - 1)); if (e.key === ' ') { e.preventDefault(); $('#libBox [data-a=sel]').click(); } });
+
+/* selection lists */
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+function selectedItems() { return L.items.filter((i) => L.sel.has(i.key)); }
+function saveList() {
+  const its = selectedItems(); const nm = (prompt('Name this selection, for example the job or scan it belongs to', L.label) || '').trim(); if (!nm) return;
+  download(`${nm.replace(/[^\w .-]+/g, ' ').trim() || 'selection'}.photos.json`, new Blob([JSON.stringify({ name: nm, folder: L.label, photos: its.map((i) => ({ file: i.rel, time: new Date(i.t).toISOString(), size: i.size })) }, null, 1)], { type: 'application/json' }));
+}
+async function loadList(f) {
+  try { const j = JSON.parse(await f.text()); const names = new Set((j.photos || []).map((p) => p.file)); let n = 0; for (const it of L.items) if (names.has(it.rel)) { L.sel.add(it.key); n++; } refreshCells(); saveSelection(); setStatus(`Loaded the list: ${n} of ${names.size} photos found in this folder.`); setTimeout(render, 1800); }
+  catch (_) { setStatus('That file is not a selection list.'); }
+}
+
+/* review packs: numbered contact sheets small enough to upload */
+function packDialog() {
+  const its = selectedItems(); const d = document.createElement('div'); d.id = 'libPack';
+  d.innerHTML = `<div class="card2"><h3 style="margin-top:0">Review pack</h3><p style="color:var(--muted);margin:0">Makes numbered contact sheets of the ${its.length} selected photos, plus a list that matches each number to its file. Upload the zip, or the sheets, to Claude.</p>
+  <label>Photos per sheet <select id="pkN"><option value="12">12</option><option value="24" selected>24</option><option value="40">40</option></select></label>
+  <label>Detail <select id="pkQ"><option value="0.7">Small files</option><option value="0.85" selected>Balanced</option></select></label>
+  <div id="pkSt" style="min-height:24px;color:var(--muted)"></div><div class="row" style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="pkX">Cancel</button><button class="primary" id="pkGo">Make pack</button></div></div>`;
+  document.body.append(d); d.querySelector('#pkX').onclick = () => d.remove();
+  d.querySelector('#pkGo').onclick = async () => { d.querySelector('#pkGo').disabled = true; try { await buildPack(its, +d.querySelector('#pkN').value, +d.querySelector('#pkQ').value, (t) => { d.querySelector('#pkSt').textContent = t; }); d.querySelector('#pkSt').textContent = 'Done. The zip was downloaded.'; } catch (e) { d.querySelector('#pkSt').textContent = 'Could not finish: ' + e.message; } d.querySelector('#pkGo').disabled = false; };
+}
+async function buildPack(its, per, q, say) {
+  const cols = per === 12 ? 4 : per === 24 ? 6 : 8; const rows = Math.ceil(per / cols);
+  const cw = per === 40 ? 300 : 400, ch = cw / 2, lab = 30, gap = 6;
+  const files = []; const csv = ['number,sheet,file,capture_time,size_mb'];
+  for (let s = 0, sheet = 1; s < its.length; s += per, sheet++) {
+    const grp = its.slice(s, s + per);
+    const cv = document.createElement('canvas'); cv.width = cols * (cw + gap) + gap; cv.height = rows * (ch + lab + gap) + gap + 36;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000'; g.font = '600 22px sans-serif';
+    g.fillText(`${L.label}   sheet ${sheet}   photos ${s + 1} to ${s + grp.length}`, gap + 4, 26);
+    for (let k = 0; k < grp.length; k++) {
+      const it = grp[k]; say(`Sheet ${sheet}: preparing ${s + k + 1} of ${its.length}`);
+      if (!it.blob) { it.blob = await makeThumb(it); if (it.blob && !it.url) { it.url = URL.createObjectURL(it.blob); L.urls.set(it.key, it.url); } }
+      const x = gap + (k % cols) * (cw + gap), y = 36 + gap + Math.floor(k / cols) * (ch + lab + gap);
+      if (it.blob) { const b = await createImageBitmap(it.blob); const sc = Math.min(cw / b.width, ch / b.height); const w = b.width * sc, h = b.height * sc; g.drawImage(b, x + (cw - w) / 2, y + (ch - h) / 2, w, h); b.close && b.close(); } else { g.fillStyle = '#ddd'; g.fillRect(x, y, cw, ch); g.fillStyle = '#000'; }
+      g.fillStyle = '#000'; g.font = '700 20px sans-serif'; g.fillText('#' + (s + k + 1), x + 2, y + ch + 22);
+      g.font = '14px sans-serif'; g.fillText(it.name.replace(/^IMG_/, '').slice(0, 28), x + 62, y + ch + 21);
+      csv.push([s + k + 1, sheet, '"' + it.rel.replace(/"/g, '""') + '"', new Date(it.t).toISOString(), (it.size / 1048576).toFixed(2)].join(','));
+    }
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', q));
+    files.push({ name: `sheet-${String(sheet).padStart(2, '0')}.jpg`, data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  files.push({ name: 'photo-list.csv', data: new TextEncoder().encode(csv.join('\n')) });
+  say('Zipping…'); download(`review-pack-${new Date().toISOString().slice(0, 10)}.zip`, zipStore(files));
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zipStore(files) {
+  const parts = [], cen = []; let off = 0; const enc = new TextEncoder();
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(h.buffer, nm, f.data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    cen.push(c.buffer, nm); off += 30 + nm.length + f.data.length;
+  }
+  const csz = cen.reduce((a, b) => a + b.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csz, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, e.buffer], { type: 'application/zip' });
+}
+
+/* send chosen photos to the viewer as a photo space */
+async function useInSpace() {
+  const app = window.dintoApp; if (!app) { setStatus('The viewer is still starting. Try again in a moment.'); return; }
+  const its = selectedItems(); const files = [];
+  for (const it of its) files.push(it.file);
+  if (!app.hasSpace()) { app.openPhotoSpace(L.label); if (!app.hasSpace()) return; }
+  $('#lib').hidden = true;
+  await app.addPanoFiles(files);
+}
+
+/* wiring */
+export function openLibrary() { $('#lib').hidden = false; if (!L.items.length) render(); }
+$('#libClose').onclick = () => { closeBox(); $('#lib').hidden = true; };
+$('#libOpen').onclick = openDirectory;
+$('#libOpenFiles').onclick = () => $('#libInputFiles').click();
+$('#libInput').onchange = (e) => { openInput(e.target.files); e.target.value = ''; };
+$('#libInputFiles').onchange = (e) => { openInput(e.target.files); e.target.value = ''; };
+for (const id of ['#libSearch', '#libFrom', '#libTo', '#libOnlySel', '#libGap']) $(id).addEventListener('input', () => { if (L.items.length) render(); });
+$('#libSelAll').onclick = () => { for (const it of L.shown) L.sel.add(it.key); refreshCells(); saveSelection(); };
+$('#libClear').onclick = () => { L.sel.clear(); refreshCells(); saveSelection(); if ($('#libOnlySel').checked) render(); };
+$('#libSaveSet').onclick = saveList;
+$('#libLoadSet').onclick = () => $('#libSetInput').click();
+$('#libSetInput').onchange = (e) => { if (e.target.files[0]) loadList(e.target.files[0]); e.target.value = ''; };
+$('#libPackBtn').onclick = packDialog;
+$('#libUse').onclick = useInSpace;
+window.dintoLibrary = { open: openLibrary, state: L };
+
+$('#libStart').onclick = openLibrary;
+$('#bLib').onclick = openLibrary;
 </script>
 </body>
 </html>
